@@ -1,6 +1,12 @@
 #include <cstdlib>
 #include <iostream>
+#include <cstdlib>
+#include <iostream>
+#include <random>
+#include <string>
 
+#include "order_book.h"
+#include "reference_book.h"
 #include "order_book.h"
 
 #define CHECK(condition)                                                   \
@@ -366,6 +372,98 @@ void id_can_be_reused_after_a_full_fill() {
     CHECK(book.best_ask() == 103);
     CHECK(book.size() == 1);
 }
+// Feeds the same random operations to OrderBook and ReferenceBook and stops at
+// the first difference. The narrow price band makes orders cross often.
+void random_operations_match_the_reference(unsigned seed, int operations) {
+    std::mt19937 rng(seed);
+    std::uniform_int_distribution<int> percent(0, 99);
+    std::uniform_int_distribution<int> coin(0, 1);
+    std::uniform_int_distribution<Price> price_pick(95, 105);
+    std::uniform_int_distribution<Quantity> quantity_pick(1, 10);
+
+    OrderBook book;
+    ReferenceBook reference;
+    OrderId next_id = 1;
+    std::size_t trade_count = 0;
+
+    for (int i = 0; i < operations; ++i) {
+        std::string what;
+        AddResult got{true, {}};
+        AddResult want{true, {}};
+        bool got_cancel = false;
+        bool want_cancel = false;
+        bool is_cancel = false;
+
+        // 0-59 limit order, 60-84 cancel, 85-99 market order
+        int kind = percent(rng);
+        if (kind >= 60 && kind < 85) {
+            is_cancel = true;
+            OrderId target = std::uniform_int_distribution<OrderId>(1, next_id)(rng);
+            what = "cancel id=" + std::to_string(target);
+            got_cancel = book.cancel(target);
+            want_cancel = reference.cancel(target);
+        } else {
+            OrderId id = next_id++;
+            if (percent(rng) < 3) {
+                id = std::uniform_int_distribution<OrderId>(1, next_id)(rng);
+            }
+            Quantity quantity = quantity_pick(rng);
+            if (percent(rng) < 2) {
+                quantity = 0;
+            }
+            Side side = coin(rng) == 0 ? Side::Buy : Side::Sell;
+            std::string side_name = side == Side::Buy ? "buy" : "sell";
+
+            if (kind < 60) {
+                Price price = price_pick(rng);
+                what = "limit id=" + std::to_string(id) + " " + side_name +
+                       " price=" + std::to_string(price) + " qty=" + std::to_string(quantity);
+                got = book.add_limit_order(id, side, price, quantity);
+                want = reference.add_limit_order(id, side, price, quantity);
+            } else {
+                what = "market id=" + std::to_string(id) + " " + side_name +
+                       " qty=" + std::to_string(quantity);
+                got = book.add_market_order(id, side, quantity);
+                want = reference.add_market_order(id, side, quantity);
+            }
+        }
+
+        auto fail = [&](const char* reason) {
+            std::cerr << "seed " << seed << ", operation " << i << " (" << what << "): "
+                      << reason << "\n";
+            std::exit(1);
+        };
+
+        if (is_cancel) {
+            if (got_cancel != want_cancel) {
+                fail("cancel result differs");
+            }
+        } else {
+            if (got.accepted != want.accepted) {
+                fail("accepted flag differs");
+            }
+            if (!(got.trades == want.trades)) {
+                fail("trades differ");
+            }
+            trade_count += got.trades.size();
+        }
+        if (book.best_bid() != reference.best_bid()) {
+            fail("best bid differs");
+        }
+        if (book.best_ask() != reference.best_ask()) {
+            fail("best ask differs");
+        }
+        if (book.size() != reference.size()) {
+            fail("size differs");
+        }
+        if (crossed(book)) {
+            fail("book is crossed");
+        }
+    }
+
+    std::cout << "seed " << seed << ": " << operations << " operations, " << trade_count
+              << " trades, same as reference\n";
+}
 }  // namespace
 
 int main() {
@@ -398,5 +496,8 @@ int main() {
     cancel_from_the_middle_of_a_level_keeps_the_others_in_order();
     cancelled_order_is_never_matched();
     id_can_be_reused_after_a_full_fill();
+        for (unsigned seed = 1; seed <= 5; ++seed) {
+        random_operations_match_the_reference(seed, 100000);
+    }
     std::cout << "all tests passed\n";
 }

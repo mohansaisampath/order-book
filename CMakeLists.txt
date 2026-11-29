@@ -14,5 +14,8 @@ add_compile_options(-Wall -Wextra -Wpedantic)
 add_library(orderbook src/order_book.cpp)
 target_include_directories(orderbook PUBLIC src)
 
+enable_testing()
+
 add_executable(tests tests/test_order_book.cpp)
 target_link_libraries(tests PRIVATE orderbook)
+add_test(NAME order_book COMMAND tests)
