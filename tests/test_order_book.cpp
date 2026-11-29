@@ -273,6 +273,99 @@ void id_can_be_reused_once_the_order_is_gone() {
     CHECK(again.accepted);
     CHECK(book.size() == 1);
 }
+void sell_full_fill_removes_the_resting_bid() {
+    OrderBook book;
+    book.add_limit_order(1, Side::Buy, 100, 5);
+    AddResult result = book.add_limit_order(2, Side::Sell, 100, 5);
+
+    CHECK(result.trades.size() == 1);
+    CHECK(result.trades[0] == trade(1, 2, 100, 5));
+    CHECK(!book.best_bid().has_value());
+    CHECK(!book.best_ask().has_value());
+    CHECK(book.size() == 0);
+}
+
+void sell_partial_fill_rests_as_an_ask() {
+    OrderBook book;
+    book.add_limit_order(1, Side::Buy, 100, 4);
+    AddResult result = book.add_limit_order(2, Side::Sell, 100, 10);
+
+    CHECK(result.trades.size() == 1);
+    CHECK(result.trades[0] == trade(1, 2, 100, 4));
+    CHECK(!book.best_bid().has_value());
+    CHECK(book.best_ask() == 100);
+    CHECK(book.size() == 1);
+}
+
+void sell_trades_at_the_resting_bid_price() {
+    OrderBook book;
+    book.add_limit_order(1, Side::Buy, 100, 5);
+    AddResult result = book.add_limit_order(2, Side::Sell, 95, 5);
+
+    CHECK(result.trades.size() == 1);
+    CHECK(result.trades[0].price == 100);
+}
+
+void earlier_bid_at_a_price_fills_first() {
+    OrderBook book;
+    book.add_limit_order(1, Side::Buy, 100, 5);
+    book.add_limit_order(2, Side::Buy, 100, 5);
+    AddResult result = book.add_limit_order(3, Side::Sell, 100, 5);
+
+    CHECK(result.trades.size() == 1);
+    CHECK(result.trades[0] == trade(1, 3, 100, 5));
+    CHECK(!book.cancel(1));
+    CHECK(book.cancel(2));
+}
+
+void cancel_after_a_partial_fill_removes_the_rest() {
+    OrderBook book;
+    book.add_limit_order(1, Side::Sell, 101, 5);
+    book.add_limit_order(2, Side::Buy, 101, 3);
+
+    CHECK(book.size() == 1);
+    CHECK(book.cancel(1));
+    CHECK(!book.best_ask().has_value());
+    CHECK(book.size() == 0);
+}
+
+void cancel_from_the_middle_of_a_level_keeps_the_others_in_order() {
+    OrderBook book;
+    book.add_limit_order(1, Side::Sell, 101, 2);
+    book.add_limit_order(2, Side::Sell, 101, 2);
+    book.add_limit_order(3, Side::Sell, 101, 2);
+
+    CHECK(book.cancel(2));
+    CHECK(book.size() == 2);
+
+    AddResult result = book.add_limit_order(4, Side::Buy, 101, 4);
+    CHECK(result.trades.size() == 2);
+    CHECK(result.trades[0] == trade(4, 1, 101, 2));
+    CHECK(result.trades[1] == trade(4, 3, 101, 2));
+    CHECK(book.size() == 0);
+}
+
+void cancelled_order_is_never_matched() {
+    OrderBook book;
+    book.add_limit_order(1, Side::Sell, 101, 5);
+    book.add_limit_order(2, Side::Sell, 102, 5);
+    CHECK(book.cancel(1));
+
+    AddResult result = book.add_limit_order(3, Side::Buy, 102, 5);
+    CHECK(result.trades.size() == 1);
+    CHECK(result.trades[0] == trade(3, 2, 102, 5));
+}
+
+void id_can_be_reused_after_a_full_fill() {
+    OrderBook book;
+    book.add_limit_order(1, Side::Sell, 101, 5);
+    book.add_limit_order(2, Side::Buy, 101, 5);
+
+    AddResult again = book.add_limit_order(1, Side::Sell, 103, 5);
+    CHECK(again.accepted);
+    CHECK(book.best_ask() == 103);
+    CHECK(book.size() == 1);
+}
 }  // namespace
 
 int main() {
@@ -297,5 +390,13 @@ int main() {
         zero_quantity_is_rejected();
     duplicate_id_is_rejected_and_leaves_the_book_alone();
     id_can_be_reused_once_the_order_is_gone();
+        sell_full_fill_removes_the_resting_bid();
+    sell_partial_fill_rests_as_an_ask();
+    sell_trades_at_the_resting_bid_price();
+    earlier_bid_at_a_price_fills_first();
+    cancel_after_a_partial_fill_removes_the_rest();
+    cancel_from_the_middle_of_a_level_keeps_the_others_in_order();
+    cancelled_order_is_never_matched();
+    id_can_be_reused_after_a_full_fill();
     std::cout << "all tests passed\n";
 }
