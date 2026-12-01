@@ -8,6 +8,7 @@
 #include "flow.h"
 #include "order_book.h"
 #include "reference_book.h"
+#include "twap.h"
 #include "order_book.h"
 
 #define CHECK(condition)                                                   \
@@ -525,6 +526,61 @@ void flow_with_different_seeds_gives_different_markets() {
                 first_book.ask_depth(5) == second_book.ask_depth(5);
     CHECK(!same);
 }
+void single_order_pays_the_price_of_every_level_it_eats() {
+    OrderBook book;
+    book.add_limit_order(1, Side::Sell, 101, 5);
+    book.add_limit_order(2, Side::Sell, 102, 5);
+
+    Execution execution = run_single(book, 100, 7);
+    CHECK(execution.filled == 7);
+    CHECK(execution.cost == 5 * 101 + 2 * 102);
+
+    Execution nothing;
+    CHECK(nothing.average_price() == 0.0);
+}
+
+void twap_without_waiting_pays_the_same_as_one_big_order() {
+    OrderBook whole;
+    OrderBook sliced;
+    for (OrderBook* book : {&whole, &sliced}) {
+        book->add_limit_order(1, Side::Sell, 101, 4);
+        book->add_limit_order(2, Side::Sell, 102, 4);
+        book->add_limit_order(3, Side::Sell, 103, 4);
+    }
+    OrderFlow flow(sliced, 1);
+
+    Execution one = run_single(whole, 100, 10);
+    Execution many = run_twap(sliced, flow, 100, 10, 4, 0);
+    CHECK(many.filled == 10);
+    CHECK(many.filled == one.filled);
+    CHECK(many.cost == one.cost);
+}
+
+void twap_with_fewer_shares_than_slices_still_fills_everything() {
+    OrderBook book;
+    book.add_limit_order(1, Side::Sell, 101, 10);
+    OrderFlow flow(book, 1);
+
+    Execution execution = run_twap(book, flow, 100, 3, 20, 0);
+    CHECK(execution.filled == 3);
+    CHECK(execution.cost == 3 * 101);
+}
+
+void twap_sends_the_first_slice_at_once_and_waits_between_slices() {
+    OrderBook book;
+    book.add_limit_order(1, Side::Sell, 101, 10);
+    OrderFlow flow(book, 1);
+
+    // One slice means no waiting at all, so the market never gets to move first.
+    Execution only = run_twap(book, flow, 100, 4, 1, 1000);
+    CHECK(only.filled == 4);
+    CHECK(only.cost == 4 * 101);
+    CHECK(book.size() == 1);
+
+    // Two slices means one wait, and the market keeps adding orders during it.
+    run_twap(book, flow, 200, 2, 2, 1000);
+    CHECK(book.size() > 100);
+}
 }  // namespace
 
 int main() {
@@ -561,6 +617,10 @@ int main() {
             flow_keeps_the_book_populated_and_bounded();
     flow_with_the_same_seed_is_repeatable();
     flow_with_different_seeds_gives_different_markets();
+        single_order_pays_the_price_of_every_level_it_eats();
+    twap_without_waiting_pays_the_same_as_one_big_order();
+    twap_with_fewer_shares_than_slices_still_fills_everything();
+    twap_sends_the_first_slice_at_once_and_waits_between_slices();
         for (unsigned seed = 1; seed <= 5; ++seed) {
         random_operations_match_the_reference(seed, 100000);
     }
