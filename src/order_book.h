@@ -12,6 +12,12 @@
 
 class OrderBook {
 public:
+    OrderBook() = default;
+
+    // The index holds iterators into this book's own lists, so a copy would
+    // point into the original. A book is built in place and never copied.
+    OrderBook(const OrderBook&) = delete;
+    OrderBook& operator=(const OrderBook&) = delete;
     AddResult add_limit_order(OrderId id, Side side, Price price, Quantity quantity);
     AddResult add_market_order(OrderId id, Side side, Quantity quantity);
     bool cancel(OrderId id);

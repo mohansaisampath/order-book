@@ -4,7 +4,7 @@
 #include <iostream>
 #include <random>
 #include <string>
-
+#include <type_traits>
 #include "order_book.h"
 #include "reference_book.h"
 #include "order_book.h"
@@ -17,7 +17,8 @@
             std::exit(1);                                                  \
         }                                                                  \
     } while (0)
-
+static_assert(!std::is_copy_constructible<OrderBook>::value, "OrderBook must not be copyable");
+static_assert(!std::is_copy_assignable<OrderBook>::value, "OrderBook must not be copyable");
 namespace {
 Trade trade(OrderId buy_id, OrderId sell_id, Price price, Quantity quantity) {
     return {buy_id, sell_id, price, quantity};
