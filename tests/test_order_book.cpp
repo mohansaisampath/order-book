@@ -465,6 +465,21 @@ void random_operations_match_the_reference(unsigned seed, int operations) {
     std::cout << "seed " << seed << ": " << operations << " operations, " << trade_count
               << " trades, same as reference\n";
 }
+void ask_depth_adds_up_the_best_levels() {
+    OrderBook book;
+    CHECK(book.ask_depth(5) == 0);
+
+    book.add_limit_order(1, Side::Sell, 101, 2);
+    book.add_limit_order(2, Side::Sell, 101, 3);
+    book.add_limit_order(3, Side::Sell, 102, 4);
+    book.add_limit_order(4, Side::Sell, 103, 5);
+    book.add_limit_order(5, Side::Buy, 100, 9);
+
+    CHECK(book.ask_depth(0) == 0);
+    CHECK(book.ask_depth(1) == 5);
+    CHECK(book.ask_depth(2) == 9);
+    CHECK(book.ask_depth(10) == 14);
+}
 }  // namespace
 
 int main() {
@@ -497,6 +512,7 @@ int main() {
     cancel_from_the_middle_of_a_level_keeps_the_others_in_order();
     cancelled_order_is_never_matched();
     id_can_be_reused_after_a_full_fill();
+        ask_depth_adds_up_the_best_levels();
         for (unsigned seed = 1; seed <= 5; ++seed) {
         random_operations_match_the_reference(seed, 100000);
     }

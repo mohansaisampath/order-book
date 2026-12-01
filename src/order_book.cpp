@@ -127,3 +127,14 @@ std::optional<Price> OrderBook::best_ask() const {
 std::size_t OrderBook::size() const {
     return index_.size();
 }
+
+std::size_t OrderBook::ask_depth(std::size_t levels) const {
+    std::size_t total = 0;
+    std::size_t seen = 0;
+    for (auto level = asks_.begin(); level != asks_.end() && seen < levels; ++level, ++seen) {
+        for (const Order& order : level->second) {
+            total += order.quantity;
+        }
+    }
+    return total;
+}

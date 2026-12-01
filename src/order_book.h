@@ -25,6 +25,7 @@ public:
     std::optional<Price> best_bid() const;
     std::optional<Price> best_ask() const;
     std::size_t size() const;
+    std::size_t ask_depth(std::size_t levels) const;
 
 private:
     // A list keeps arrival order, and erasing one order leaves the iterators
