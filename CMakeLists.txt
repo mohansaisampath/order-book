@@ -18,4 +18,5 @@ enable_testing()
 
 add_executable(tests tests/test_order_book.cpp)
 target_link_libraries(tests PRIVATE orderbook)
+target_include_directories(tests PRIVATE sim)
 add_test(NAME order_book COMMAND tests)

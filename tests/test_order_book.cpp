@@ -5,6 +5,7 @@
 #include <random>
 #include <string>
 #include <type_traits>
+#include "flow.h"
 #include "order_book.h"
 #include "reference_book.h"
 #include "order_book.h"
@@ -480,6 +481,50 @@ void ask_depth_adds_up_the_best_levels() {
     CHECK(book.ask_depth(2) == 9);
     CHECK(book.ask_depth(10) == 14);
 }
+void flow_keeps_the_book_populated_and_bounded() {
+    OrderBook book;
+    OrderFlow flow(book, 7);
+    flow.run(2000);
+
+    for (int block = 0; block < 8; ++block) {
+        flow.run(1000);
+        CHECK(book.best_bid().has_value());
+        CHECK(book.best_ask().has_value());
+        CHECK(!crossed(book));
+        CHECK(*book.best_ask() - *book.best_bid() <= 20);
+        CHECK(book.size() > 300);
+        CHECK(book.size() < 1500);
+    }
+}
+
+void flow_with_the_same_seed_is_repeatable() {
+    OrderBook first_book;
+    OrderBook second_book;
+    OrderFlow first(first_book, 42);
+    OrderFlow second(second_book, 42);
+    first.run(3000);
+    second.run(3000);
+
+    CHECK(first_book.best_bid() == second_book.best_bid());
+    CHECK(first_book.best_ask() == second_book.best_ask());
+    CHECK(first_book.size() == second_book.size());
+    CHECK(first_book.ask_depth(5) == second_book.ask_depth(5));
+}
+
+void flow_with_different_seeds_gives_different_markets() {
+    OrderBook first_book;
+    OrderBook second_book;
+    OrderFlow first(first_book, 1);
+    OrderFlow second(second_book, 2);
+    first.run(3000);
+    second.run(3000);
+
+    bool same = first_book.best_bid() == second_book.best_bid() &&
+                first_book.best_ask() == second_book.best_ask() &&
+                first_book.size() == second_book.size() &&
+                first_book.ask_depth(5) == second_book.ask_depth(5);
+    CHECK(!same);
+}
 }  // namespace
 
 int main() {
@@ -513,6 +558,9 @@ int main() {
     cancelled_order_is_never_matched();
     id_can_be_reused_after_a_full_fill();
         ask_depth_adds_up_the_best_levels();
+            flow_keeps_the_book_populated_and_bounded();
+    flow_with_the_same_seed_is_repeatable();
+    flow_with_different_seeds_gives_different_markets();
         for (unsigned seed = 1; seed <= 5; ++seed) {
         random_operations_match_the_reference(seed, 100000);
     }
