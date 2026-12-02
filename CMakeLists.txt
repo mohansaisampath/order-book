@@ -23,3 +23,6 @@ add_test(NAME order_book COMMAND tests)
 
 add_executable(experiment sim/experiment.cpp)
 target_link_libraries(experiment PRIVATE orderbook)
+
+add_executable(bench bench/bench.cpp)
+target_link_libraries(bench PRIVATE orderbook)
