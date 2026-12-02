@@ -63,6 +63,8 @@ The clock ticks every 100 ns and a clock read costs about 100 ns, and that cost 
 
 The simulated market is built from random limit orders placed around a reference price (each one expires after 400 to 1,200 steps), small market orders, and a slow random drift of the reference price. For each seed, a large market buy is sent either all at once or as 20 equal slices with 50 market steps between them, and its average price is compared with the mid price at the moment it started. Order sizes are 0.5, 2 and 8 times the shares resting in the best five ask levels. There are 200 seeds per row, and both strategies start from the same market for each seed.
 
+In the table below, mean, stdev and p95 are the slippage in ticks across the 200 seeds, and shares is the average size of the large order.
+
 ```
 size        strategy      shares     mean    stdev      p95  unfilled
 0.5x depth  single         50.25     3.18     0.97     4.89         0
@@ -74,7 +76,8 @@ size        strategy      shares     mean    stdev      p95  unfilled
 ```
 
 At 8 times depth the mean slippage was 56.85 ticks for the single order and 21.95 ticks for the TWAP. With no time between slices the TWAP is identical to the single order, so the whole gain comes from the book refilling in between.
-At 0.5 times depth the TWAP had the lower mean but a wider spread (standard deviation 1.37 against 0.97), because the price can drift between slices.
+
+At 0.5 times depth the TWAP had the lower mean but a wider spread (standard deviation 1.37 against 0.97), probably because the price can drift between slices.
 
 ## Limitations
 
